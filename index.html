@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Gemini Lite</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #121212;
+      color: #e6e6e6;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+      -webkit-text-size-adjust: 100%;
+    }
+    .top {
+      position: sticky;
+      top: 0;
+      background: #1b1b1b;
+      border-bottom: 1px solid #2e2e2e;
+      padding: 8px 10px;
+      z-index: 10;
+    }
+    .bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .title { font-weight: 600; font-size: 16px; }
+    .quick-controls {
+      display: flex;
+      gap: 6px;
+      margin-top: 7px;
+    }
+    .quick-controls select {
+      flex: 1;
+      min-width: 0;
+      padding: 6px;
+      font-size: 14px;
+      background: #121212;
+      color: #fff;
+      border: 1px solid #3c3c3c;
+      border-radius: 6px;
+    }
+    button {
+      background: #2b2b2b;
+      color: #e6e6e6;
+      border: 1px solid #444;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 14px;
+      touch-action: manipulation;
+    }
+    button:active { background: #3d3d3d; }
+    button.primary {
+      background: #1f5c99;
+      border-color: #2d74ba;
+      color: #fff;
+      font-weight: 600;
+    }
+    button:disabled { opacity: 0.5; }
+    details { margin-top: 6px; }
+    summary {
+      cursor: pointer;
+      color: #9ecbff;
+      font-size: 13px;
+      padding: 3px 0;
+    }
+    .settings {
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    label { font-size: 13px; color: #aaa; display: block; margin-bottom: 2px; }
+    input, .settings select, textarea {
+      width: 100%;
+      background: #101010;
+      color: #fff;
+      border: 1px solid #3c3c3c;
+      border-radius: 6px;
+      padding: 8px;
+      font-family: inherit;
+      font-size: 16px; /* 16px отключает авто-зум Safari */
+    }
+    #chat {
+      padding: 10px 10px 16px 10px;
+      min-height: 50vh;
+    }
+    .msg {
+      margin-bottom: 10px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+    }
+    .user { background: #1b3a57; margin-left: 20px; }
+    .model { background: #1e1e1e; border: 1px solid #2c2c2c; margin-right: 10px; }
+    .err { background: #441c1c; border: 1px solid #7a2e2e; color: #ffb4b4; }
+    .msg-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #8f9ba8;
+      margin-bottom: 4px;
+    }
+    .msg-files {
+      font-size: 12px;
+      color: #9ecbff;
+      margin-bottom: 4px;
+    }
+    .copy-btn { padding: 2px 7px; font-size: 12px; border-radius: 4px; }
+    .composer {
+      position: sticky;
+      bottom: 0;
+      background: #181818;
+      border-top: 1px solid #2e2e2e;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #attachments {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #252f3a;
+      border: 1px solid #3b4f66;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+      color: #d9ecff;
+      max-width: 100%;
+    }
+    .chip-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 190px;
+    }
+    .chip button {
+      padding: 0 5px;
+      font-size: 12px;
+      border: none;
+      background: transparent;
+      color: #ff9c9c;
+    }
+    #prompt {
+      resize: vertical;
+      min-height: 50px;
+      max-height: 140px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .actions button {
+      min-height: 44px;
+      white-space: nowrap;
+    }
+    .actions .primary {
+      flex: 1;
+      min-width: 110px;
+    }
+    #status {
+      font-size: 12px;
+      color: #9ecbff;
+      text-align: center;
+    }
+    #status:empty { display: none; }
+    #attachments:empty { display: none; }
+  </style>
+</head>
+<body>
+
+  <div class="top">
+    <div class="bar">
+      <span class="title">Gemini Lite</span>
+      <button type="button" id="clearBtn">Новый чат</button>
+    </div>
+
+    <div class="quick-controls">
+      <select id="modelSelect" aria-label="Модель">
+        <option value="gemini-3.5-flash-lite">3.5 Flash-Lite (~500/д)</option>
+        <option value="gemini-4-hydrogen">4 Hydrogen (~20/д, топ)</option>
+        <option value="gemini-3.8-flash">3.8 Flash (~20/д)</option>
+        <option value="gemma-4-31b-it">Gemma 4 31B (запас)</option>
+      </select>
+      <select id="thinkSelect" aria-label="Уровень раздумий"></select>
+    </div>
+
+    <details id="settingsBox">
+      <summary>Настройки (ключ API, качество документов, инструкция)</summary>
+      <div class="settings">
+        <div>
+          <label for="apiKey">API-ключ Google AI Studio</label>
+          <input type="password" id="apiKey" placeholder="AQ.... или AIza..." autocomplete="off">
+        </div>
+        <div>
+          <label for="mediaResSelect">Детализация зрения (для фото и PDF)</label>
+          <select id="mediaResSelect">
+            <option value="MEDIA_RESOLUTION_HIGH">Высокая (чёткий текст документов)</option>
+            <option value="MEDIA_RESOLUTION_MEDIUM">Средняя (баланс)</option>
+            <option value="MEDIA_RESOLUTION_UNSPECIFIED">Авто (по умолчанию)</option>
+          </select>
+        </div>
+        <div>
+          <label for="imgSizeSelect">Сжатие фото перед отправкой (экономит ОЗУ)</label>
+          <select id="imgSizeSelect">
+            <option value="1600">До 1600 px (оптимально для iPhone 7)</option>
+            <option value="2200">До 2200 px (очень мелкий шрифт)</option>
+            <option value="0">Без сжатия (оригинал, тяжелее)</option>
+          </select>
+        </div>
+        <div>
+          <label for="sysPrompt">Системная инструкция (необязательно)</label>
+          <input type="text" id="sysPrompt" placeholder="Например: Извлекай данные из документов точно">
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div id="chat"></div>
+
+  <div class="composer">
+    <div id="status"></div>
+    <div id="attachments"></div>
+    <textarea id="prompt" rows="2" placeholder="Вопрос по документу или текст..."></textarea>
+    <div class="actions">
+      <button type="button" id="camBtn">📷 Камера</button>
+      <button type="button" id="fileBtn">📎 Фото/PDF</button>
+      <button type="button" class="primary" id="sendBtn">Отправить</button>
+    </div>
+    <input type="file" id="camInput" accept="image/*" capture="environment" style="display:none">
+    <input type="file" id="fileInput" accept="image/*,application/pdf,.txt,.csv" multiple style="display:none">
+  </div>
+
+  <script>
+    (function () {
+      var KEY_STORE = 'g_lite_key';
+      var MODEL_STORE = 'g_lite_model';
+      var THINK_STORE = 'g_lite_think';
+      var MEDIARES_STORE = 'g_lite_mres';
+      var IMGSIZE_STORE = 'g_lite_imgsz';
+      var SYS_STORE = 'g_lite_sys';
+      var HIST_STORE = 'g_lite_hist';
+
+      var THINK_MAP = {
+        'gemini-3.5-flash-lite': {
+          def: 'minimal',
+          opts: [
+            ['minimal', 'Думать: Мин.'],
+            ['low', 'Думать: Низко'],
+            ['medium', 'Думать: Средне'],
+            ['high', 'Думать: Высоко']
+          ]
+        },
+        'gemini-4-hydrogen': {
+          def: 'high',
+          opts: [
+            ['low', 'Думать: Низко'],
+            ['medium', 'Думать: Средне'],
+            ['high', 'Думать: Высоко'],
+            ['xhigh', 'Думать: Макс (XHigh)']
+          ]
+        },
+        'gemini-3.8-flash': {
+          def: 'medium',
+          opts: [
+            ['low', 'Думать: Низко'],
+            ['medium', 'Думать: Средне'],
+            ['high', 'Думать: Высоко']
+          ]
+        },
+        'gemma-4-31b-it': {
+          def: 'minimal',
+          opts: [
+            ['minimal', 'Думать: Выкл'],
+            ['high', 'Думать: Вкл']
+          ]
+        }
+      };
+
+      var apiKeyEl = document.getElementById('apiKey');
+      var modelEl = document.getElementById('modelSelect');
+      var thinkEl = document.getElementById('thinkSelect');
+      var mediaResEl = document.getElementById('mediaResSelect');
+      var imgSizeEl = document.getElementById('imgSizeSelect');
+      var sysEl = document.getElementById('sysPrompt');
+      var settingsBox = document.getElementById('settingsBox');
+
+      var chatEl = document.getElementById('chat');
+      var promptEl = document.getElementById('prompt');
+      var attachEl = document.getElementById('attachments');
+      var statusEl = document.getElementById('status');
+
+      var camBtn = document.getElementById('camBtn');
+      var fileBtn = document.getElementById('fileBtn');
+      var sendBtn = document.getElementById('sendBtn');
+      var clearBtn = document.getElementById('clearBtn');
+      var camInput = document.getElementById('camInput');
+      var fileInput = document.getElementById('fileInput');
+
+      var history = [];
+      var pendingFiles = [];
+      var busy = false;
+
+      function safeGet(k, def) {
+        try {
+          var v = localStorage.getItem(k);
+          return v !== null ? v : def;
+        } catch (e) { return def; }
+      }
+
+      function safeSet(k, v) {
+        try { localStorage.setItem(k, v); } catch (e) {}
+      }
+
+      function updateThinkingOptions(preferred) {
+        var cfg = THINK_MAP[modelEl.value] || THINK_MAP['gemini-3.5-flash-lite'];
+        thinkEl.innerHTML = '';
+        var hasPreferred = false;
+        for (var i = 0; i < cfg.opts.length; i++) {
+          var opt = document.createElement('option');
+          opt.value = cfg.opts[i][0];
+          opt.textContent = cfg.opts[i][1];
+          if (opt.value === preferred) hasPreferred = true;
+          thinkEl.appendChild(opt);
+        }
+        thinkEl.value = hasPreferred ? preferred : cfg.def;
+        safeSet(THINK_STORE, thinkEl.value);
+      }
+
+      function extractText(content) {
+        if (!content || !content.parts) return '';
+        var out = [];
+        for (var i = 0; i < content.parts.length; i++) {
+          var p = content.parts[i];
+          if (!p.thought && typeof p.text === 'string') {
+            out.push(p.text);
+          }
+        }
+        return out.join('\n').trim();
+      }
+
+      function extractFileNote(content) {
+        if (!content || !content.parts) return '';
+        var count = 0;
+        for (var i = 0; i < content.parts.length; i++) {
+          if (content.parts[i].inlineData) count++;
+        }
+        return count > 0 ? ('[Прикреплено файлов: ' + count + ']') : '';
+      }
+
+      function fallbackCopy(text, btn) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try { ta.setSelectionRange(0, text.length); } catch (e) {}
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        if (ok) markCopied(btn);
+      }
+
+      function markCopied(btn) {
+        var old = btn.textContent;
+        btn.textContent = 'Скопировано';
+        setTimeout(function () { btn.textContent = old; }, 1200);
+      }
+
+      function copyText(text, btn) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            markCopied(btn);
+          }, function () {
+            fallbackCopy(text, btn);
+          });
+        } else {
+          fallbackCopy(text, btn);
+        }
+      }
+
+      function addBubble(role, text, fileNote) {
+        var box = document.createElement('div');
+        box.className = 'msg ' + role;
+
+        var head = document.createElement('div');
+        head.className = 'msg-head';
+
+        var who = document.createElement('span');
+        who.textContent = role === 'user' ? 'Вы' : (role === 'err' ? 'Ошибка' : 'Gemini');
+        head.appendChild(who);
+
+        if (role === 'model' && text) {
+          var cbtn = document.createElement('button');
+          cbtn.type = 'button';
+          cbtn.className = 'copy-btn';
+          cbtn.textContent = 'Копировать';
+          cbtn.onclick = function () { copyText(text, cbtn); };
+          head.appendChild(cbtn);
+        }
+
+        box.appendChild(head);
+
+        if (fileNote) {
+          var fn = document.createElement('div');
+          fn.className = 'msg-files';
+          fn.textContent = fileNote;
+          box.appendChild(fn);
+        }
+
+        if (text) {
+          var body = document.createElement('div');
+          body.textContent = text;
+          box.appendChild(body);
+        }
+
+        chatEl.appendChild(box);
+        window.scrollTo(0, document.body.scrollHeight);
+      }
+
+      function saveHistoryLight() {
+        try {
+          // В localStorage сохраняем только текст и пометку о файлах, чтобы не переполнить 5 МБ лимит Safari
+          var light = [];
+          var start = history.length > 24 ? history.length - 24 : 0;
+          for (var i = start; i < history.length; i++) {
+            var item = history[i];
+            var lightParts = [];
+            var fileCnt = 0;
+            if (item.parts) {
+              for (var j = 0; j < item.parts.length; j++) {
+                var p = item.parts[j];
+                if (p.inlineData) {
+                  fileCnt++;
+                } else if (!p.thought && typeof p.text === 'string') {
+                  lightParts.push({ text: p.text });
+                }
+              }
+            }
+            if (fileCnt > 0) {
+              lightParts.unshift({ text: '[Прикреплено файлов: ' + fileCnt + ']' });
+            }
+            if (lightParts.length > 0) {
+              light.push({ role: item.role, parts: lightParts });
+            }
+          }
+          localStorage.setItem(HIST_STORE, JSON.stringify(light));
+        } catch (e) {}
+      }
+
+      function renderAllHistory() {
+        chatEl.innerHTML = '';
+        for (var i = 0; i < history.length; i++) {
+          var item = history[i];
+          var txt = extractText(item);
+          var note = extractFileNote(item);
+          if (txt || note) {
+            addBubble(item.role === 'user' ? 'user' : 'model', txt, note);
+          }
+        }
+      }
+
+      function renderPending() {
+        attachEl.innerHTML = '';
+        for (var i = 0; i < pendingFiles.length; i++) {
+          (function (idx) {
+            var f = pendingFiles[idx];
+            var chip = document.createElement('div');
+            chip.className = 'chip';
+
+            var nameSpan = document.createElement('span');
+            nameSpan.className = 'chip-name';
+            nameSpan.textContent = (f.mimeType.indexOf('image/') === 0 ? '🖼 ' : '📄 ') +
+              f.name + ' (' + f.sizeKB + ' КБ)';
+
+            var rm = document.createElement('button');
+            rm.type = 'button';
+            rm.textContent = '✕';
+            rm.onclick = function () {
+              pendingFiles.splice(idx, 1);
+              renderPending();
+            };
+
+            chip.appendChild(nameSpan);
+            chip.appendChild(rm);
+            attachEl.appendChild(chip);
+          })(i);
+        }
+      }
+
+      function readRawBase64(file, mimeFallback, done) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          var res = String(reader.result || '');
+          var comma = res.indexOf(',');
+          var b64 = comma >= 0 ? res.slice(comma + 1) : res;
+          var mime = file.type || mimeFallback;
+          if (!mime && file.name) {
+            var low = file.name.toLowerCase();
+            if (low.indexOf('.pdf') > 0) mime = 'application/pdf';
+            else if (low.indexOf('.csv') > 0) mime = 'text/csv';
+            else if (low.indexOf('.txt') > 0) mime = 'text/plain';
+            else mime = 'application/octet-stream';
+          }
+          done({
+            name: file.name || 'file',
+            mimeType: mime,
+            data: b64,
+            sizeKB: Math.max(1, Math.round((b64.length * 0.75) / 1024))
+          });
+        };
+        reader.onerror = function () { done(null, 'Не удалось прочитать файл ' + (file.name || '')); };
+        reader.readAsDataURL(file);
+      }
+
+      function processImage(file, maxDim, done) {
+        if (!maxDim || maxDim <= 0) {
+          readRawBase64(file, 'image/jpeg', done);
+          return;
+        }
+        var urlCreator = window.URL || window.webkitURL;
+        if (!urlCreator || !urlCreator.createObjectURL) {
+          readRawBase64(file, 'image/jpeg', done);
+          return;
+        }
+        var objUrl = urlCreator.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var w = img.naturalWidth || img.width;
+            var h = img.naturalHeight || img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) {
+                h = Math.round(h * (maxDim / w));
+                w = maxDim;
+              } else {
+                w = Math.round(w * (maxDim / h));
+                h = maxDim;
+              }
+            }
+            var canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            var dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+            canvas.width = 0;
+            canvas.height = 0;
+            urlCreator.revokeObjectURL(objUrl);
+
+            var b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+            done({
+              name: file.name || 'photo.jpg',
+              mimeType: 'image/jpeg',
+              data: b64,
+              sizeKB: Math.max(1, Math.round((b64.length * 0.75) / 1024))
+            });
+          } catch (e) {
+            urlCreator.revokeObjectURL(objUrl);
+            readRawBase64(file, 'image/jpeg', done);
+          }
+        };
+        img.onerror = function () {
+          urlCreator.revokeObjectURL(objUrl);
+          readRawBase64(file, 'image/jpeg', done);
+        };
+        img.src = objUrl;
+      }
+
+      function handleFiles(fileList) {
+        if (!fileList || !fileList.length) return;
+        var files = [];
+        for (var i = 0; i < fileList.length; i++) files.push(fileList[i]);
+
+        var maxDim = parseInt(imgSizeEl.value, 10);
+        if (isNaN(maxDim)) maxDim = 1600;
+
+        var idx = 0;
+        camBtn.disabled = true;
+        fileBtn.disabled = true;
+
+        function next() {
+          if (idx >= files.length || pendingFiles.length >= 10) {
+            statusEl.textContent = '';
+            camBtn.disabled = false;
+            fileBtn.disabled = false;
+            renderPending();
+            return;
+          }
+          var f = files[idx++];
+          if (f.size > 20 * 1024 * 1024) {
+            addBubble('err', 'Файл "' + f.name + '" больше 20 МБ — для старого телефона это слишком тяжело.');
+            next();
+            return;
+          }
+          var isImg = (f.type && f.type.indexOf('image/') === 0) ||
+            /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || '');
+
+          statusEl.textContent = (isImg ? 'Обрабатываю фото ' : 'Читаю файл ') + idx + '/' + files.length + '...';
+
+          if (isImg) {
+            processImage(f, maxDim, function (res, err) {
+              if (res) pendingFiles.push(res);
+              else if (err) addBubble('err', err);
+              next();
+            });
+          } else {
+            readRawBase64(f, '', function (res, err) {
+              if (res) pendingFiles.push(res);
+              else if (err) addBubble('err', err);
+              next();
+            });
+          }
+        }
+        next();
+      }
+
+      // Инициализация настроек
+      apiKeyEl.value = safeGet(KEY_STORE, '');
+      modelEl.value = safeGet(MODEL_STORE, 'gemini-3.5-flash-lite');
+      updateThinkingOptions(safeGet(THINK_STORE, 'minimal'));
+      mediaResEl.value = safeGet(MEDIARES_STORE, 'MEDIA_RESOLUTION_HIGH');
+      imgSizeEl.value = safeGet(IMGSIZE_STORE, '1600');
+      sysEl.value = safeGet(SYS_STORE, '');
+
+      if (!apiKeyEl.value) {
+        settingsBox.open = true;
+      }
+
+      try {
+        var savedHist = localStorage.getItem(HIST_STORE);
+        if (savedHist) {
+          history = JSON.parse(savedHist) || [];
+          renderAllHistory();
+        }
+      } catch (e) { history = []; }
+
+      apiKeyEl.onchange = function () { safeSet(KEY_STORE, apiKeyEl.value.trim()); };
+      modelEl.onchange = function () {
+        safeSet(MODEL_STORE, modelEl.value);
+        updateThinkingOptions(thinkEl.value);
+      };
+      thinkEl.onchange = function () { safeSet(THINK_STORE, thinkEl.value); };
+      mediaResEl.onchange = function () { safeSet(MEDIARES_STORE, mediaResEl.value); };
+      imgSizeEl.onchange = function () { safeSet(IMGSIZE_STORE, imgSizeEl.value); };
+      sysEl.onchange = function () { safeSet(SYS_STORE, sysEl.value.trim()); };
+
+      camBtn.onclick = function () { if (!busy) camInput.click(); };
+      fileBtn.onclick = function () { if (!busy) fileInput.click(); };
+
+      camInput.onchange = function () {
+        var list = Array.prototype.slice.call(camInput.files || []);
+        camInput.value = '';
+        handleFiles(list);
+      };
+      fileInput.onchange = function () {
+        var list = Array.prototype.slice.call(fileInput.files || []);
+        fileInput.value = '';
+        handleFiles(list);
+      };
+
+      clearBtn.onclick = function () {
+        if (busy) return;
+        history = [];
+        pendingFiles = [];
+        chatEl.innerHTML = '';
+        statusEl.textContent = '';
+        renderPending();
+        try { localStorage.removeItem(HIST_STORE); } catch (e) {}
+      };
+
+      function setBusy(state) {
+        busy = state;
+        sendBtn.disabled = state;
+        camBtn.disabled = state;
+        fileBtn.disabled = state;
+      }
+
+      function sendMessage() {
+        if (busy) return;
+        var key = apiKeyEl.value.trim();
+        if (!key) {
+          settingsBox.open = true;
+          addBubble('err', 'Сначала вставьте API-ключ в настройках.');
+          return;
+        }
+        var text = promptEl.value.trim();
+        if (!text && pendingFiles.length === 0) return;
+
+        safeSet(KEY_STORE, key);
+        var model = modelEl.value;
+        var thinkLevel = thinkEl.value;
+        var mediaRes = mediaResEl.value;
+        var sysText = sysEl.value.trim();
+
+        var sentFiles = pendingFiles.slice();
+        pendingFiles = [];
+        renderPending();
+        promptEl.value = '';
+
+        var parts = [];
+        for (var i = 0; i < sentFiles.length; i++) {
+          parts.push({
+            inlineData: {
+              mimeType: sentFiles[i].mimeType,
+              data: sentFiles[i].data
+            }
+          });
+        }
+        var finalText = text || 'Изучи и разбери прикреплённые материалы.';
+        parts.push({ text: finalText });
+
+        var fileNote = sentFiles.length > 0 ? ('[Файлов: ' + sentFiles.length + ']') : '';
+        addBubble('user', text || '(без текста)', fileNote);
+
+        history.push({ role: 'user', parts: parts });
+
+        var genConfig = {
+          thinkingConfig: { thinkingLevel: thinkLevel }
+        };
+        if (model !== 'gemma-4-31b-it' && mediaRes && mediaRes !== 'MEDIA_RESOLUTION_UNSPECIFIED') {
+          genConfig.mediaResolution = mediaRes;
+        }
+
+        var payload = {
+          contents: history,
+          generationConfig: genConfig
+        };
+        if (sysText) {
+          payload.systemInstruction = { parts: [{ text: sysText }] };
+        }
+
+        setBusy(true);
+        statusEl.textContent = 'Отправка в ' + model + ' (' + thinkLevel + ')...';
+
+        var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+          encodeURIComponent(model) + ':generateContent';
+
+        fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': key
+          },
+          body: JSON.stringify(payload)
+        })
+        .then(function (res) {
+          return res.text().then(function (raw) {
+            var data = null;
+            try { data = JSON.parse(raw); } catch (e) {}
+            return { ok: res.ok, status: res.status, data: data, raw: raw };
+          });
+        })
+        .then(function (result) {
+          if (!result.ok) {
+            history.pop();
+            if (pendingFiles.length === 0) { pendingFiles = sentFiles; renderPending(); }
+            if (!promptEl.value && text) promptEl.value = text;
+
+            var msg = (result.data && result.data.error && result.data.error.message)
+              ? result.data.error.message
+              : ('HTTP ' + result.status + (result.raw ? ': ' + result.raw.slice(0, 160) : ''));
+            addBubble('err', 'Код ' + result.status + ': ' + msg);
+            return;
+          }
+
+          var cand = result.data && result.data.candidates && result.data.candidates[0];
+          if (!cand || !cand.content) {
+            history.pop();
+            if (pendingFiles.length === 0) { pendingFiles = sentFiles; renderPending(); }
+            if (!promptEl.value && text) promptEl.value = text;
+
+            var reason = (result.data && result.data.promptFeedback && result.data.promptFeedback.blockReason)
+              ? result.data.promptFeedback.blockReason
+              : 'Пустой ответ';
+            addBubble('err', 'Модель не ответила (' + reason + ').');
+            return;
+          }
+
+          history.push(cand.content);
+          saveHistoryLight();
+
+          var answer = extractText(cand.content);
+          if (!answer) {
+            answer = '[Нет текста в ответе. Причина: ' + (cand.finishReason || 'unknown') + ']';
+          }
+          addBubble('model', answer);
+        })
+        .catch(function (err) {
+          history.pop();
+          if (pendingFiles.length === 0) { pendingFiles = sentFiles; renderPending(); }
+          if (!promptEl.value && text) promptEl.value = text;
+          addBubble('err', 'Ошибка сети: ' + (err && err.message ? err.message : String(err)));
+        })
+        .then(function () {
+          setBusy(false);
+          statusEl.textContent = '';
+        });
+      }
+
+      sendBtn.onclick = sendMessage;
+    })();
+  </script>
+</body>
+</html>
