@@ -85,7 +85,7 @@
       border-radius: 6px;
       padding: 8px;
       font-family: inherit;
-      font-size: 16px; /* 16px отключает авто-зум Safari */
+      font-size: 16px;
     }
     #chat {
       padding: 10px 10px 16px 10px;
@@ -194,6 +194,7 @@
     <div class="quick-controls">
       <select id="modelSelect" aria-label="Модель">
         <option value="gemini-3.5-flash-lite">3.5 Flash-Lite (~500/д)</option>
+        <option value="gemini-3.6-flash">3.6 Flash (запасная)</option>
         <option value="gemini-4-hydrogen">4 Hydrogen (~20/д, топ)</option>
         <option value="gemini-3.8-flash">3.8 Flash (~20/д)</option>
         <option value="gemma-4-31b-it">Gemma 4 31B (запас)</option>
@@ -260,6 +261,15 @@
       var THINK_MAP = {
         'gemini-3.5-flash-lite': {
           def: 'minimal',
+          opts: [
+            ['minimal', 'Думать: Мин.'],
+            ['low', 'Думать: Низко'],
+            ['medium', 'Думать: Средне'],
+            ['high', 'Думать: Высоко']
+          ]
+        },
+        'gemini-3.6-flash': {
+          def: 'medium',
           opts: [
             ['minimal', 'Думать: Мин.'],
             ['low', 'Думать: Низко'],
@@ -438,7 +448,6 @@
 
       function saveHistoryLight() {
         try {
-          // В localStorage сохраняем только текст и пометку о файлах, чтобы не переполнить 5 МБ лимит Safari
           var light = [];
           var start = history.length > 24 ? history.length - 24 : 0;
           for (var i = start; i < history.length; i++) {
@@ -633,7 +642,6 @@
         next();
       }
 
-      // Инициализация настроек
       apiKeyEl.value = safeGet(KEY_STORE, '');
       modelEl.value = safeGet(MODEL_STORE, 'gemini-3.5-flash-lite');
       updateThinkingOptions(safeGet(THINK_STORE, 'minimal'));
