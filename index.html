@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Gemini Lite</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -95,7 +97,6 @@
       margin-bottom: 10px;
       padding: 9px 11px;
       border-radius: 8px;
-      white-space: pre-wrap;
       word-wrap: break-word;
       overflow-wrap: break-word;
     }
@@ -115,6 +116,72 @@
       color: #9ecbff;
       margin-bottom: 4px;
     }
+    .plain { white-space: pre-wrap; }
+    .rich { white-space: normal; }
+    .rich .md-h {
+      font-weight: 700;
+      font-size: 16px;
+      color: #fff;
+      margin: 8px 0 4px 0;
+    }
+    .rich .md-li {
+      padding-left: 10px;
+      margin: 2px 0;
+    }
+    .rich .md-hr {
+      border: none;
+      border-top: 1px solid #383838;
+      margin: 8px 0;
+    }
+    .rich pre {
+      background: #101010;
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 8px;
+      overflow-x: auto;
+      font-size: 13px;
+      margin: 6px 0;
+      white-space: pre;
+    }
+    .rich code {
+      background: #2b2b2b;
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-family: Menlo, Consolas, monospace;
+    }
+    .rich pre code {
+      background: transparent;
+      padding: 0;
+    }
+    .tbl-wrap {
+      overflow-x: auto;
+      margin: 6px 0;
+      -webkit-overflow-scrolling: touch;
+    }
+    .rich table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 13px;
+    }
+    .rich th, .rich td {
+      border: 1px solid #3a3a3a;
+      padding: 5px 7px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .rich th {
+      background: #262626;
+      font-weight: 600;
+    }
+    .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 4px 0;
+      margin: 6px 0;
+      -webkit-overflow-scrolling: touch;
+    }
+    .katex { font-size: 1.05em; }
     .copy-btn { padding: 2px 7px; font-size: 12px; border-radius: 4px; }
     .composer {
       position: sticky;
@@ -249,7 +316,7 @@
   </div>
 
   <script>
-    (function () {
+    document.addEventListener('DOMContentLoaded', function () {
       var KEY_STORE = 'g_lite_key';
       var MODEL_STORE = 'g_lite_model';
       var THINK_STORE = 'g_lite_think';
@@ -336,6 +403,211 @@
 
       function safeSet(k, v) {
         try { localStorage.setItem(k, v); } catch (e) {}
+      }
+
+      function escHtml(s) {
+        return String(s)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function formatInlineMd(s) {
+        return s.replace(/\*\*([^\n]+?)\*\*/g, '<strong>$1</strong>');
+      }
+
+      function parseTableRow(line) {
+        var t = line.trim();
+        if (t.charAt(0) === '|') t = t.slice(1);
+        if (t.length > 0 && t.charAt(t.length - 1) === '|') t = t.slice(0, -1);
+        var cells = t.split('|');
+        for (var i = 0; i < cells.length; i++) {
+          cells[i] = formatInlineMd(cells[i].trim());
+        }
+        return cells;
+      }
+
+      function renderRich(src) {
+        if (!src) return '';
+        src = src.replace(/\r\n/g, '\n').replace(/\u0000/g, '');
+        var tokens = [];
+        function pushTok(tok) {
+          var id = '\u0000T' + tokens.length + '\u0000';
+          tokens.push(tok);
+          return id;
+        }
+
+        // 1. Выделяем код и формулы до обработки Markdown (без lookbehind для старых iOS)
+        var out = '';
+        var i = 0;
+        var len = src.length;
+        while (i < len) {
+          if (src.slice(i, i + 3) === '```') {
+            var closeFence = src.indexOf('```', i + 3);
+            if (closeFence !== -1) {
+              var codeBody = src.slice(i + 3, closeFence);
+              var nl = codeBody.indexOf('\n');
+              if (nl !== -1 && /^[a-zA-Z0-9_+-]{0,20}$/.test(codeBody.slice(0, nl).trim())) {
+                codeBody = codeBody.slice(nl + 1);
+              }
+              out += pushTok({ type: 'raw', html: '<pre><code>' + escHtml(codeBody) + '</code></pre>' });
+              i = closeFence + 3;
+              continue;
+            }
+          }
+          if (src[i] === '`') {
+            var closeTick = src.indexOf('`', i + 1);
+            if (closeTick !== -1 && src.slice(i + 1, closeTick).indexOf('\n') === -1) {
+              out += pushTok({ type: 'raw', html: '<code>' + escHtml(src.slice(i + 1, closeTick)) + '</code>' });
+              i = closeTick + 1;
+              continue;
+            }
+          }
+          if (src[i] === '\\' && i + 1 < len) {
+            var nx = src[i + 1];
+            if (nx === '[') {
+              var endBr = src.indexOf('\\]', i + 2);
+              if (endBr !== -1) {
+                out += pushTok({ type: 'math', display: true, raw: src.slice(i + 2, endBr) });
+                i = endBr + 2;
+                continue;
+              }
+            }
+            if (nx === '(') {
+              var endPar = src.indexOf('\\)', i + 2);
+              if (endPar !== -1) {
+                out += pushTok({ type: 'math', display: false, raw: src.slice(i + 2, endPar) });
+                i = endPar + 2;
+                continue;
+              }
+            }
+            if (nx === '$') {
+              out += pushTok({ type: 'raw', html: '$' });
+              i += 2;
+              continue;
+            }
+          }
+          if (src.slice(i, i + 2) === '$$') {
+            var endDD = src.indexOf('$$', i + 2);
+            if (endDD !== -1) {
+              out += pushTok({ type: 'math', display: true, raw: src.slice(i + 2, endDD) });
+              i = endDD + 2;
+              continue;
+            }
+          }
+          if (src[i] === '$' && i + 1 < len && !/\s/.test(src[i + 1])) {
+            var j = i + 1;
+            var foundDollar = -1;
+            while (j < len && src[j] !== '\n') {
+              if (src[j] === '\\' && j + 1 < len) {
+                j += 2;
+                continue;
+              }
+              if (src[j] === '$' && j > i + 1) {
+                if (!/[\s(]/.test(src[j - 1]) && !(j + 1 < len && /\d/.test(src[j + 1]))) {
+                  foundDollar = j;
+                }
+                break;
+              }
+              j++;
+            }
+            if (foundDollar !== -1) {
+              out += pushTok({ type: 'math', display: false, raw: src.slice(i + 1, foundDollar) });
+              i = foundDollar + 1;
+              continue;
+            }
+          }
+          out += src[i];
+          i++;
+        }
+
+        // 2. Экранируем остальной текст и форматируем базовый Markdown (заголовки, списки, жирный, таблицы)
+        var lines = escHtml(out).split('\n');
+        var parts = [];
+        var prevWasBlock = true;
+
+        for (var k = 0; k < lines.length; k++) {
+          var line = lines[k];
+          var trimmed = line.trim();
+
+          // Таблицы
+          if (trimmed.indexOf('|') !== -1 && k + 1 < lines.length &&
+              /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$/.test(lines[k + 1].trim())) {
+            var headers = parseTableRow(line);
+            var tbl = '<div class="tbl-wrap"><table><thead><tr>';
+            for (var h = 0; h < headers.length; h++) tbl += '<th>' + headers[h] + '</th>';
+            tbl += '</tr></thead><tbody>';
+            k += 2;
+            while (k < lines.length && lines[k].trim().indexOf('|') !== -1) {
+              var row = parseTableRow(lines[k]);
+              tbl += '<tr>';
+              for (var c = 0; c < headers.length; c++) {
+                tbl += '<td>' + (c < row.length ? row[c] : '') + '</td>';
+              }
+              tbl += '</tr>';
+              k++;
+            }
+            k--;
+            tbl += '</tbody></table></div>';
+            parts.push(tbl);
+            prevWasBlock = true;
+            continue;
+          }
+
+          // Заголовки ###
+          var hm = line.match(/^\s*#{1,4}\s+(.+)$/);
+          if (hm) {
+            parts.push('<div class="md-h">' + formatInlineMd(hm[1]) + '</div>');
+            prevWasBlock = true;
+            continue;
+          }
+
+          // Разделитель ---
+          if (/^\s*---+\s*$/.test(line)) {
+            parts.push('<hr class="md-hr">');
+            prevWasBlock = true;
+            continue;
+          }
+
+          // Списки - или *
+          var lm = line.match(/^\s*[-*]\s+(.+)$/);
+          if (lm) {
+            parts.push('<div class="md-li">&bull; ' + formatInlineMd(lm[1]) + '</div>');
+            prevWasBlock = true;
+            continue;
+          }
+
+          // Строка, состоящая только из блока кода или блочной формулы
+          var onlyTok = trimmed.match(/^\u0000T(\d+)\u0000$/);
+          if (onlyTok && tokens[parseInt(onlyTok[1], 10)] &&
+              (tokens[parseInt(onlyTok[1], 10)].display ||
+               tokens[parseInt(onlyTok[1], 10)].html && tokens[parseInt(onlyTok[1], 10)].html.indexOf('<pre>') === 0)) {
+            parts.push(trimmed);
+            prevWasBlock = true;
+            continue;
+          }
+
+          if (!prevWasBlock) parts.push('<br>');
+          parts.push(formatInlineMd(line));
+          prevWasBlock = false;
+        }
+
+        // 3. Возвращаем формулы (через KaTeX) и блоки кода на место
+        return parts.join('').replace(/\u0000T(\d+)\u0000/g, function (_, idxStr) {
+          var tok = tokens[parseInt(idxStr, 10)];
+          if (!tok) return '';
+          if (tok.type === 'raw') return tok.html;
+          if (window.katex && typeof window.katex.renderToString === 'function') {
+            try {
+              return window.katex.renderToString(tok.raw.trim(), {
+                displayMode: !!tok.display,
+                throwOnError: false
+              });
+            } catch (e) {}
+          }
+          return '<code>' + escHtml(tok.raw.trim()) + '</code>';
+        });
       }
 
       function updateThinkingOptions(preferred) {
@@ -438,7 +710,13 @@
 
         if (text) {
           var body = document.createElement('div');
-          body.textContent = text;
+          if (role === 'model') {
+            body.className = 'rich';
+            body.innerHTML = renderRich(text);
+          } else {
+            body.className = 'plain';
+            body.textContent = text;
+          }
           box.appendChild(body);
         }
 
@@ -825,7 +1103,7 @@
       }
 
       sendBtn.onclick = sendMessage;
-    })();
+    });
   </script>
 </body>
 </html>
